@@ -12,22 +12,25 @@ impl<'a> X86Decoder<'a> {
     pub fn consumed(&self) -> usize {
         self.ptr
     }
+    fn read<const N: usize>(&mut self) -> [u8; N] {
+        let start = self.ptr;
+        self.ptr += N;
+        // Keep counting missing bytes so the CPU can reject a truncated instruction.
+        self.data
+            .get(start..self.ptr)
+            .map_or([0; N], |bytes| bytes.try_into().unwrap())
+    }
+
     fn read_u8(&mut self) -> u8 {
-        let b = self.data[self.ptr];
-        self.ptr += 1;
-        b
+        self.read::<1>()[0]
     }
 
     fn read_u16(&mut self) -> u16 {
-        let val = u16::from_le_bytes(self.data[self.ptr..self.ptr + 2].try_into().unwrap());
-        self.ptr += 2;
-        val
+        u16::from_le_bytes(self.read())
     }
 
     fn read_u32(&mut self) -> u32 {
-        let val = u32::from_le_bytes(self.data[self.ptr..self.ptr + 4].try_into().unwrap());
-        self.ptr += 4;
-        val
+        u32::from_le_bytes(self.read())
     }
 
     fn map_reg(&self, r: u8, size: OpSize) -> Operand {
@@ -121,6 +124,15 @@ impl<'a> X86Decoder<'a> {
     }
 
     pub fn decode_instr(&mut self) -> Instr {
+        let instr = self.decode();
+        if self.ptr > self.data.len() {
+            Instr::Unknown(0)
+        } else {
+            instr
+        }
+    }
+
+    fn decode(&mut self) -> Instr {
         let mut has_66 = false;
         let mut rep = None;
         let mut opcode = self.read_u8();

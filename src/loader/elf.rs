@@ -14,6 +14,10 @@ pub fn load_elf(bus: &mut MemoryBus, data: &[u8]) -> Result<LoadInfo, EmuError> 
             let memsz = ph.p_memsz;
             let filesz = ph.p_filesz;
 
+            let invalid = || EmuError::DeviceError("Invalid ELF load segment".into());
+            if filesz > memsz || vaddr.checked_add(memsz).is_none() {
+                return Err(invalid());
+            }
             if memsz == 0 {
                 continue;
             }
@@ -33,24 +37,22 @@ pub fn load_elf(bus: &mut MemoryBus, data: &[u8]) -> Result<LoadInfo, EmuError> 
                 perms = Perms::RWX;
             } // Fallback
 
-            // Map RAM device at the specified Virtual Address
-            log::info!(
-                "ELF Loader: Mapping 0x{:X} bytes at 0x{:08X} (Perms: {:?})",
-                memsz,
-                vaddr,
-                perms
-            );
-            bus.map(vaddr, memsz, perms, Ram::new(memsz as usize).into());
-
-            // Copy the actual file data into the newly mapped RAM
-            // If memsz > filesz, the remainder is left as 0s (This correctly handles the .bss section).
-            if filesz > 0 {
-                let file_start = ph.p_offset as usize;
-                let file_end = file_start + (filesz as usize);
-                let slice = &data[file_start..file_end];
-
-                bus.write_bytes(vaddr, slice)?;
-            }
+            let size = usize::try_from(memsz).map_err(|_| invalid())?;
+            let file = if filesz > 0 {
+                let start = usize::try_from(ph.p_offset).map_err(|_| invalid())?;
+                data.get(start..)
+                    .and_then(|tail| tail.get(..filesz as usize))
+                    .ok_or_else(invalid)?
+            } else {
+                &[]
+            };
+            let mut bytes = Vec::new();
+            bytes
+                .try_reserve_exact(size)
+                .map_err(|e| EmuError::DeviceError(e.to_string()))?;
+            bytes.extend_from_slice(file);
+            bytes.resize(size, 0);
+            bus.map(vaddr, memsz, perms, Ram { data: bytes }.into());
         }
     }
 

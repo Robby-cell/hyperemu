@@ -24,28 +24,12 @@ pub struct RiscvCpu {
     pub regs: [u32; 32],
     pub pc: u32,
 
-    fetch_slice: *const u8,
-    fetch_base: u32,
-    fetch_len: u32,
-
     cache_tags: Box<[u32]>,
     cache_raw: Box<[u32]>,
     cache_instrs: Box<[Instr]>,
 }
 
 impl RiscvCpu {
-    fn refresh_fetch_ptr(&mut self, bus: &mut MemoryBus) -> Result<(), EmuError> {
-        let (device, offset) = bus.resolve_mut(self.pc as u64)?;
-        if let crate::bus::BusDevice::Ram(ram) = device {
-            self.fetch_slice = ram.data.as_ptr();
-            self.fetch_base = (self.pc as u64 - offset) as _;
-            self.fetch_len = ram.data.len() as u32;
-            Ok(())
-        } else {
-            Err(EmuError::DeviceError("Execution requires RAM".into()))
-        }
-    }
-
     #[inline(always)]
     fn execute_one_extended(
         &mut self,
@@ -55,21 +39,11 @@ impl RiscvCpu {
     ) -> Result<bool, EmuError> {
         let current_pc = self.pc;
 
-        if current_pc < self.fetch_base
-            || current_pc.wrapping_add(4) > self.fetch_base + self.fetch_len
-        {
-            self.refresh_fetch_ptr(bus)?;
-        }
-
         if opts.run_code_hooks {
             hooks.trigger_code(self, bus, current_pc as u64)?;
         }
 
-        let raw_instr = unsafe {
-            let offset = (current_pc - self.fetch_base) as usize;
-            let ptr = self.fetch_slice.add(offset) as *const u32;
-            u32::from_le(ptr.read_unaligned())
-        };
+        let raw_instr = bus.fetch_word(current_pc)?;
 
         let next_pc = current_pc.wrapping_add(4);
         self.pc = next_pc;
@@ -102,9 +76,6 @@ impl Cpu for RiscvCpu {
         Ok(Self {
             regs: [0; 32],
             pc: 0,
-            fetch_slice: std::ptr::null(),
-            fetch_base: 0,
-            fetch_len: 0,
             cache_instrs: vec![Instr::Unknown(0); DECODE_CACHE_SIZE].into_boxed_slice(),
             cache_tags: vec![0xFFFFFFFF; DECODE_CACHE_SIZE].into_boxed_slice(),
             cache_raw: vec![0; DECODE_CACHE_SIZE].into_boxed_slice(),
@@ -178,6 +149,11 @@ impl Cpu for RiscvCpu {
         } else {
             Err(EmuError::InvalidRegister(reg_id))
         }
+    }
+
+    fn set_entry(&mut self, pc: u64, sp: u64) -> Result<(), EmuError> {
+        self.write_reg(registers::REG_PC, pc)?;
+        self.write_reg(registers::REG_SP, sp)
     }
 
     fn pc(&self) -> u64 {

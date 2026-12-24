@@ -1,3 +1,5 @@
+#![cfg_attr(feature = "full", doc = include_str!("../docs/plan.md"))]
+
 pub mod arch;
 pub mod bus;
 pub mod config;

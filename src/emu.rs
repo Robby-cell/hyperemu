@@ -12,41 +12,27 @@ pub struct HyperEmu {
 }
 
 impl HyperEmu {
-    pub fn new(arch: Arch, mode: CpuMode) -> Result<Self, EmuError> {
-        let cpu: Box<dyn Cpu> = match arch {
-            Arch::Armv7 => {
-                #[cfg(feature = "armv7")]
-                {
-                    Box::new(crate::arch::armv7::Armv7Cpu::init(mode)?)
-                }
-                #[cfg(not(feature = "armv7"))]
-                {
-                    return Err(EmuError::NotImplemented("ARMv7 CPU not enabled"));
-                }
-            }
-            Arch::X86 => {
-                #[cfg(feature = "x86")]
-                {
-                    Box::new(crate::arch::x86::X86Cpu::init(mode)?)
-                }
-                #[cfg(not(feature = "x86"))]
-                {
-                    return Err(EmuError::NotImplemented("X86 CPU not enabled"));
-                }
-            }
-            Arch::Rv32i => {
-                #[cfg(feature = "rv32i")]
-                {
-                    Box::new(crate::arch::rv32i::RiscvCpu::init(mode)?)
-                }
-                #[cfg(not(feature = "rv32i"))]
-                {
-                    return Err(EmuError::NotImplemented("RISCV (32-bit) CPU not enabled"));
-                }
-            }
-        };
-
-        Ok(Self::new_with_cpu(cpu))
+    pub fn new(arch: Arch, _mode: CpuMode) -> Result<Self, EmuError> {
+        match arch {
+            #[cfg(feature = "armv7")]
+            Arch::Armv7 => Ok(Self::new_with_cpu(Box::new(
+                crate::arch::armv7::Armv7Cpu::init(_mode)?,
+            ))),
+            #[cfg(not(feature = "armv7"))]
+            Arch::Armv7 => Err(EmuError::NotImplemented("ARMv7 CPU not enabled")),
+            #[cfg(feature = "x86")]
+            Arch::X86 => Ok(Self::new_with_cpu(Box::new(
+                crate::arch::x86::X86Cpu::init(_mode)?,
+            ))),
+            #[cfg(not(feature = "x86"))]
+            Arch::X86 => Err(EmuError::NotImplemented("X86 CPU not enabled")),
+            #[cfg(feature = "rv32i")]
+            Arch::Rv32i => Ok(Self::new_with_cpu(Box::new(
+                crate::arch::rv32i::RiscvCpu::init(_mode)?,
+            ))),
+            #[cfg(not(feature = "rv32i"))]
+            Arch::Rv32i => Err(EmuError::NotImplemented("RISCV (32-bit) CPU not enabled")),
+        }
     }
 
     pub const fn new_with_cpu(cpu: Box<dyn Cpu>) -> Self {
@@ -87,9 +73,7 @@ impl HyperEmu {
     pub fn start(&mut self, entry_point: u64, sp: u64) -> Result<(), EmuError> {
         log::info!("Starting execution at 0x{:016X}", entry_point);
 
-        // Setup initial state (15 = PC, 13 = SP for standard ARM)
-        self.reg_write(15, entry_point)?;
-        self.reg_write(13, sp)?;
+        self.cpu.set_entry(entry_point, sp)?;
 
         loop {
             let _ = self.step_batch(256)?;

@@ -20,25 +20,9 @@ pub struct ExecOptions {
 
 pub struct X86Cpu {
     pub regs: [u32; 16],
-    fetch_slice: *const u8,
-    fetch_base: u32,
-    fetch_len: u32,
 }
 
 impl X86Cpu {
-    fn refresh_fetch_ptr(&mut self, bus: &mut MemoryBus) -> Result<(), EmuError> {
-        let pc = self.regs[REG_EIP];
-        let (device, offset) = bus.resolve_mut(pc as u64)?;
-        if let crate::bus::BusDevice::Ram(ram) = device {
-            self.fetch_slice = ram.data.as_ptr();
-            self.fetch_base = (pc as u64 - offset) as _;
-            self.fetch_len = ram.data.len() as u32;
-            Ok(())
-        } else {
-            Err(EmuError::DeviceError("x86 requires RAM fetch".into()))
-        }
-    }
-
     #[inline(always)]
     fn execute_one_extended(
         &mut self,
@@ -48,22 +32,17 @@ impl X86Cpu {
     ) -> Result<bool, EmuError> {
         let pc = self.regs[REG_EIP];
 
-        if pc < self.fetch_base || pc >= self.fetch_base + self.fetch_len {
-            self.refresh_fetch_ptr(bus)?;
-        }
-
         if options.run_code_hooks {
             hooks.trigger_code(self, bus, pc as u64)?;
         }
 
-        // Fetch using the DMA slice
-        let offset = (pc - self.fetch_base) as usize;
-        let available = (self.fetch_len - (pc - self.fetch_base)) as usize;
-        let buffer = unsafe { std::slice::from_raw_parts(self.fetch_slice.add(offset), available) };
-
+        let buffer = bus.fetch(pc)?;
         let mut decoder = decode::X86Decoder::new(buffer);
         let instr = decoder.decode_instr();
         let bytes = decoder.consumed();
+        if bytes > buffer.len() {
+            return Err(EmuError::MemoryFault(pc as u64));
+        }
 
         // Standard x86: EIP advances by bytes consumed *before* execution logic
         let next_pc = pc.wrapping_add(bytes as u32);
@@ -83,12 +62,7 @@ impl X86Cpu {
 
 impl Cpu for X86Cpu {
     fn init(_mode: CpuMode) -> Result<Self, EmuError> {
-        let mut cpu = Self {
-            regs: [0; 16],
-            fetch_slice: std::ptr::null(),
-            fetch_base: 0,
-            fetch_len: 0,
-        };
+        let mut cpu = Self { regs: [0; 16] };
         cpu.regs[REG_EFLAGS] = EFlags::RSVD1.bits();
         Ok(cpu)
     }
@@ -131,12 +105,21 @@ impl Cpu for X86Cpu {
     }
 
     fn read_reg(&self, id: usize) -> Result<u64, EmuError> {
-        Ok(self.regs[id] as u64)
+        self.regs
+            .get(id)
+            .copied()
+            .map(u64::from)
+            .ok_or(EmuError::InvalidRegister(id))
     }
     fn write_reg(&mut self, id: usize, val: u64) -> Result<(), EmuError> {
-        self.regs[id] = val as u32;
+        *self.regs.get_mut(id).ok_or(EmuError::InvalidRegister(id))? = val as u32;
         Ok(())
     }
+    fn set_entry(&mut self, pc: u64, sp: u64) -> Result<(), EmuError> {
+        self.write_reg(REG_EIP, pc)?;
+        self.write_reg(REG_ESP, sp)
+    }
+
     fn pc(&self) -> u64 {
         self.regs[REG_EIP] as u64
     }

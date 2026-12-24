@@ -33,18 +33,28 @@ impl<'a> Target for HyperEmuGdb<'a> {
 
 impl<'a> SingleThreadBase for HyperEmuGdb<'a> {
     fn read_registers(&mut self, regs: &mut ArmCoreRegs) -> TargetResult<(), Self> {
-        for i in 0..16 {
-            regs.r[i] = self.emu.reg_read(i).unwrap() as u32;
+        for (i, reg) in regs
+            .r
+            .iter_mut()
+            .chain([&mut regs.sp, &mut regs.lr, &mut regs.pc, &mut regs.cpsr])
+            .enumerate()
+        {
+            *reg = self.emu.reg_read(i).map_err(TargetError::Fatal)? as u32;
         }
-        regs.cpsr = self.emu.reg_read(16).unwrap() as u32;
         Ok(())
     }
 
     fn write_registers(&mut self, regs: &ArmCoreRegs) -> TargetResult<(), Self> {
-        for i in 0..16 {
-            self.emu.reg_write(i, regs.r[i] as u64).unwrap();
+        for (i, reg) in regs
+            .r
+            .into_iter()
+            .chain([regs.sp, regs.lr, regs.pc, regs.cpsr])
+            .enumerate()
+        {
+            self.emu
+                .reg_write(i, reg as u64)
+                .map_err(TargetError::Fatal)?;
         }
-        self.emu.reg_write(16, regs.cpsr as u64).unwrap();
         Ok(())
     }
 

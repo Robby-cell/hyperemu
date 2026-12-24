@@ -221,7 +221,7 @@ fn decode_data_proc_or_misc(cond: Condition, raw: u32, is_immediate_op2: bool) -
         let rd_ext = ((raw >> 16) & 0xF) as u8;
 
         // 32-bit Multiplies
-        if (raw & 0x0F800000) == 0x00000000 {
+        if (raw & 0x0FC00060) == 0x00000000 {
             let a = (raw >> 21) & 1 == 1;
             if a {
                 return Instr::Mla {
@@ -244,7 +244,7 @@ fn decode_data_proc_or_misc(cond: Condition, raw: u32, is_immediate_op2: bool) -
         }
 
         // 64-bit Multiplies
-        if (raw & 0x0F800000) == 0x00800000 {
+        if (raw & 0x0FC00060) == 0x00800000 {
             let a = (raw >> 21) & 1 == 1;
             if a {
                 return Instr::Umlal {
@@ -266,7 +266,7 @@ fn decode_data_proc_or_misc(cond: Condition, raw: u32, is_immediate_op2: bool) -
                 };
             }
         }
-        if (raw & 0x0F800000) == 0x00C00000 {
+        if (raw & 0x0FC00060) == 0x00C00000 {
             let a = (raw >> 21) & 1 == 1;
             if a {
                 return Instr::Smlal {

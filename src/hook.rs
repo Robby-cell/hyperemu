@@ -39,11 +39,10 @@ where
 }
 
 pub struct HookRegistry {
-    /// Code hooks run on every instruction fetch. They cannot short-circuit each other,
-    /// because you might want a Tracer, a Profiler, and a Debugger all watching the same PC.
+    /// Code hooks run in registration order before fetch until a hook returns an error.
     pub code_hooks: Vec<Box<dyn CodeHook>>,
 
-    /// Interrupt hooks run when the CPU hits an exception (SVC, BKPT).
+    /// Interrupt hooks handle ARM SVC, x86 INT and RISC-V ECALL.
     /// They return `bool`. If a hook returns `true`, it has "consumed" the interrupt,
     /// and subsequent hooks will NOT be executed.
     pub interrupt_hooks: Vec<Box<dyn InterruptHook>>,

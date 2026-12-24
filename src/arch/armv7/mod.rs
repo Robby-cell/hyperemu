@@ -23,11 +23,6 @@ pub struct Armv7Cpu {
     pub banked_lr: [u32; 6],
     pub banked_spsr: [u32; 6],
 
-    // Instead of calling the Bus, we fetch directly from this slice
-    fetch_slice: *const u8,
-    fetch_base: u32,
-    fetch_len: u32,
-
     // We store a simple, flat representation of the instruction
     cache_tags: Box<[u32]>,
     cache_raw: Box<[u32]>,
@@ -216,28 +211,6 @@ impl Armv7Cpu {
 }
 
 impl Armv7Cpu {
-    /// Forces the CPU to refresh its direct pointer to the code RAM.
-    /// This is called only when the PC leaves the current 4KB page.
-    fn refresh_fetch_ptr(&mut self, bus: &mut MemoryBus) -> Result<(), EmuError> {
-        let pc = self.regs[REG_PC];
-        // We ask the bus for a direct reference to the underlying RAM
-        // If it's a BusDevice::Ram, we get the slice. If it's Custom, we fail fast.
-        let (device, offset) = bus.resolve_mut(pc as u64)?;
-
-        if let crate::bus::BusDevice::Ram(ram) = device {
-            self.fetch_slice = ram.data.as_ptr();
-            self.fetch_base = (pc as u64 - offset) as _;
-            self.fetch_len = ram.data.len() as u32;
-            Ok(())
-        } else {
-            Err(EmuError::DeviceError(
-                "Cannot execute from non-RAM device".into(),
-            ))
-        }
-    }
-}
-
-impl Armv7Cpu {
     // ENDIAN-AWARE DATA HELPERS
 
     #[inline(always)]
@@ -332,21 +305,11 @@ impl Armv7Cpu {
     ) -> Result<bool, EmuError> {
         let pc_val = self.regs[REG_PC];
 
-        // Refresh fetch pointer if we crossed a region boundary
-        if pc_val < self.fetch_base || pc_val.wrapping_add(4) > self.fetch_base + self.fetch_len {
-            self.refresh_fetch_ptr(bus)?;
-        }
-
-        // Conditionally skip code hooks
         if options.run_code_hooks {
             hooks.trigger_code(self, bus, pc_val as u64)?;
         }
 
-        let raw_instr = unsafe {
-            let offset = (pc_val - self.fetch_base) as usize;
-            let ptr = self.fetch_slice.add(offset) as *const u32;
-            u32::from_le(ptr.read_unaligned())
-        };
+        let raw_instr = bus.fetch_word(pc_val)?;
 
         // Advance PC *before* execution
         let next_pc = pc_val.wrapping_add(4);
@@ -385,10 +348,6 @@ impl Cpu for Armv7Cpu {
             banked_sp: [0; 6],
             banked_lr: [0; 6],
             banked_spsr: [0; 6],
-
-            fetch_slice: std::ptr::null(),
-            fetch_base: 0,
-            fetch_len: 0,
 
             cache_instrs: vec![Instr::Unknown(0); DECODE_CACHE_SIZE].into_boxed_slice(),
             cache_raw: vec![0; DECODE_CACHE_SIZE].into_boxed_slice(),
