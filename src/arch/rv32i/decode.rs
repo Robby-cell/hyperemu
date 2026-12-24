@@ -32,7 +32,7 @@ pub fn decode_riscv(raw: u32) -> Instr {
         }
         0x67 => {
             // I-Type
-            let imm = ((raw as i32) >> 20) as i32;
+            let imm = (raw as i32) >> 20;
             Instr::Jalr { rd, rs1, imm }
         }
         0x63 => {
@@ -57,7 +57,7 @@ pub fn decode_riscv(raw: u32) -> Instr {
         }
         0x03 => {
             // I-Type (Loads)
-            let imm = ((raw as i32) >> 20) as i32;
+            let imm = (raw as i32) >> 20;
             match funct3 {
                 0 => Instr::Lb { rd, rs1, imm },
                 1 => Instr::Lh { rd, rs1, imm },
@@ -81,7 +81,7 @@ pub fn decode_riscv(raw: u32) -> Instr {
         }
         0x13 => {
             // I-Type (ALU Imm)
-            let imm = ((raw as i32) >> 20) as i32;
+            let imm = (raw as i32) >> 20;
             let shamt = (imm & 0x1F) as u8;
             match funct3 {
                 0 => Instr::Addi { rd, rs1, imm },

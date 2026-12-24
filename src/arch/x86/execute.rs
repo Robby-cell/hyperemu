@@ -517,7 +517,7 @@ fn set_logic_flags(cpu: &mut X86Cpu, res: u32, size: OpSize) {
             f.set(EFlags::SF, (res >> 31) != 0);
         }
     }
-    f.set(EFlags::PF, (res as u8).count_ones() % 2 == 0);
+    f.set(EFlags::PF, (res as u8).count_ones().is_multiple_of(2));
     f.remove(EFlags::CF | EFlags::OF);
     cpu.regs[REG_EFLAGS] = f.bits();
 }
@@ -530,9 +530,8 @@ fn do_add(cpu: &mut X86Cpu, a: u32, b: u32, carry: bool, size: OpSize) -> u32 {
         0
     };
     let mut f = EFlags::from_bits_retain(cpu.regs[REG_EFLAGS]);
-    let res;
 
-    match size {
+    let res = match size {
         OpSize::Byte => {
             let (t1, c1) = (a as u8).overflowing_add(b as u8);
             let (r, c2) = t1.overflowing_add(c_in as u8);
@@ -540,7 +539,7 @@ fn do_add(cpu: &mut X86Cpu, a: u32, b: u32, carry: bool, size: OpSize) -> u32 {
             f.set(EFlags::ZF, r == 0);
             f.set(EFlags::SF, (r & 0x80) != 0);
             f.set(EFlags::OF, (((a as u8 ^ r) & (b as u8 ^ r)) & 0x80) != 0);
-            res = r as u32;
+            r as u32
         }
         OpSize::Word => {
             let (t1, c1) = (a as u16).overflowing_add(b as u16);
@@ -552,7 +551,7 @@ fn do_add(cpu: &mut X86Cpu, a: u32, b: u32, carry: bool, size: OpSize) -> u32 {
                 EFlags::OF,
                 (((a as u16 ^ r) & (b as u16 ^ r)) & 0x8000) != 0,
             );
-            res = r as u32;
+            r as u32
         }
         OpSize::Dword => {
             let (t1, c1) = a.overflowing_add(b);
@@ -561,10 +560,10 @@ fn do_add(cpu: &mut X86Cpu, a: u32, b: u32, carry: bool, size: OpSize) -> u32 {
             f.set(EFlags::ZF, r == 0);
             f.set(EFlags::SF, (r >> 31) != 0);
             f.set(EFlags::OF, (((a ^ r) & (b ^ r)) >> 31) != 0);
-            res = r;
+            r
         }
-    }
-    f.set(EFlags::PF, (res as u8).count_ones() % 2 == 0);
+    };
+    f.set(EFlags::PF, (res as u8).count_ones().is_multiple_of(2));
     cpu.regs[REG_EFLAGS] = f.bits();
     res
 }
@@ -577,9 +576,8 @@ fn do_sub(cpu: &mut X86Cpu, a: u32, b: u32, borrow: bool, size: OpSize) -> u32 {
         0
     };
     let mut f = EFlags::from_bits_retain(cpu.regs[REG_EFLAGS]);
-    let res;
 
-    match size {
+    let res = match size {
         OpSize::Byte => {
             let (t1, c1) = (a as u8).overflowing_sub(b as u8);
             let (r, c2) = t1.overflowing_sub(b_in as u8);
@@ -590,7 +588,7 @@ fn do_sub(cpu: &mut X86Cpu, a: u32, b: u32, borrow: bool, size: OpSize) -> u32 {
                 EFlags::OF,
                 (((a as u8 ^ b as u8) & (a as u8 ^ r)) & 0x80) != 0,
             );
-            res = r as u32;
+            r as u32
         }
         OpSize::Word => {
             let (t1, c1) = (a as u16).overflowing_sub(b as u16);
@@ -602,7 +600,7 @@ fn do_sub(cpu: &mut X86Cpu, a: u32, b: u32, borrow: bool, size: OpSize) -> u32 {
                 EFlags::OF,
                 (((a as u16 ^ b as u16) & (a as u16 ^ r)) & 0x8000) != 0,
             );
-            res = r as u32;
+            r as u32
         }
         OpSize::Dword => {
             let (t1, c1) = a.overflowing_sub(b);
@@ -611,10 +609,10 @@ fn do_sub(cpu: &mut X86Cpu, a: u32, b: u32, borrow: bool, size: OpSize) -> u32 {
             f.set(EFlags::ZF, r == 0);
             f.set(EFlags::SF, (r >> 31) != 0);
             f.set(EFlags::OF, (((a ^ b) & (a ^ r)) >> 31) != 0);
-            res = r;
+            r
         }
-    }
-    f.set(EFlags::PF, (res as u8).count_ones() % 2 == 0);
+    };
+    f.set(EFlags::PF, (res as u8).count_ones().is_multiple_of(2));
     cpu.regs[REG_EFLAGS] = f.bits();
     res
 }

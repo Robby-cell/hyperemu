@@ -130,8 +130,8 @@ pub fn execute_instr(
         Instr::Mrs { rd, use_spsr, .. } => {
             let mode = cpu.current_mode();
             let mode_idx = get_bank_index(mode);
-            cpu.regs[rd as usize] = if use_spsr && mode_idx.is_some() {
-                cpu.banked_spsr[mode_idx.unwrap()]
+            cpu.regs[rd as usize] = if use_spsr && let Some(mode_idx) = mode_idx {
+                cpu.banked_spsr[mode_idx]
             } else {
                 cpu.cpsr
             };
@@ -160,9 +160,9 @@ pub fn execute_instr(
             let mode = cpu.current_mode();
             let mode_idx = get_bank_index(mode);
 
-            if use_spsr && mode_idx.is_some() {
-                let current = cpu.banked_spsr[mode_idx.unwrap()];
-                cpu.banked_spsr[mode_idx.unwrap()] = (current & !byte_mask) | (val & byte_mask);
+            if use_spsr && let Some(mode_idx) = mode_idx {
+                let current = cpu.banked_spsr[mode_idx];
+                cpu.banked_spsr[mode_idx] = (current & !byte_mask) | (val & byte_mask);
             } else {
                 let current = cpu.cpsr;
                 cpu.cpsr = (current & !byte_mask) | (val & byte_mask);

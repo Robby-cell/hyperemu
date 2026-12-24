@@ -36,9 +36,9 @@ impl<'a> X86Decoder<'a> {
     fn map_reg(&self, r: u8, size: OpSize) -> Operand {
         let clean = r & 7;
         match size {
-            OpSize::Byte => Operand::Reg8(unsafe { std::mem::transmute(clean) }),
-            OpSize::Word => Operand::Reg16(unsafe { std::mem::transmute(clean) }),
-            OpSize::Dword => Operand::Reg32(unsafe { std::mem::transmute(clean) }),
+            OpSize::Byte => Operand::Reg8(unsafe { std::mem::transmute::<u8, GpReg8>(clean) }),
+            OpSize::Word => Operand::Reg16(unsafe { std::mem::transmute::<u8, GpReg16>(clean) }),
+            OpSize::Dword => Operand::Reg32(unsafe { std::mem::transmute::<u8, GpReg32>(clean) }),
         }
     }
 
@@ -170,7 +170,7 @@ impl<'a> X86Decoder<'a> {
                     0x34 => Instr::Sysenter,
                     0x35 => Instr::Sysexit,
                     0x80..=0x8F => Instr::Jcc(
-                        unsafe { std::mem::transmute(op2 - 0x80) },
+                        unsafe { std::mem::transmute::<u8, Condition>(op2 - 0x80) },
                         self.read_u32() as i32,
                     ),
                     0xAF => {
@@ -330,7 +330,9 @@ impl<'a> X86Decoder<'a> {
                     Operand::Mem32(addr) | Operand::Mem16(addr) | Operand::Mem8(addr) => {
                         let dest_reg = match self.map_reg(reg, size) {
                             Operand::Reg32(r) => r,
-                            Operand::Reg16(r) => unsafe { std::mem::transmute(r as u8) },
+                            Operand::Reg16(r) => unsafe {
+                                std::mem::transmute::<u8, GpReg32>(r as u8)
+                            },
                             _ => unreachable!(),
                         };
                         Instr::Lea {
@@ -485,7 +487,7 @@ impl<'a> X86Decoder<'a> {
             0xFD => Instr::Std,
 
             0x70..=0x7F => Instr::Jcc(
-                unsafe { std::mem::transmute(opcode - 0x70) },
+                unsafe { std::mem::transmute::<u8, Condition>(opcode - 0x70) },
                 self.read_u8() as i8 as i32,
             ),
             0xEB => Instr::Jmp(self.read_u8() as i8 as i32),
